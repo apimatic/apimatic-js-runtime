@@ -697,6 +697,53 @@ describe('test query encoding', () => {
   );
 });
 
+describe('array encoding with null and undefined elements', () => {
+  test.each([
+    ['plain', plainPrefix, 'ids=1&ids=3', 'ids=0&ids=false&ids=', ''],
+    [
+      'unindexed',
+      unindexedPrefix,
+      'ids[]=1&ids[]=3',
+      'ids[]=0&ids[]=false&ids[]=',
+      '',
+    ],
+    ['comma', commaPrefix, 'ids=1,3', 'ids=0,false,', 'ids='],
+    ['pipe', pipePrefix, 'ids=1|3', 'ids=0|false|', 'ids='],
+    ['tab', tabPrefix, 'ids=1\t3', 'ids=0\tfalse\t', 'ids='],
+  ])(
+    '%s prefix preserves scalar formatting and object indexes',
+    (
+      _: string,
+      format: ArrayPrefixFunction,
+      expected: string,
+      falsy: string,
+      empty: string
+    ) => {
+      const encode = (ids: unknown[]) =>
+        decodeURIComponent(urlEncodeObject({ ids }, format));
+
+      expect(encode([1, null, 3])).toBe(expected);
+      expect(encode([1, undefined, 3])).toBe(expected);
+      expect(encode([null, 0, undefined, false, '', null])).toBe(falsy);
+      expect(encode([null, undefined])).toBe('');
+      expect(encode([])).toBe(empty);
+      expect(encode([null, 1, { n: 2 }, undefined, [{ n: 4 }]])).toBe(
+        'ids[1]=1&ids[2][n]=2&ids[4][0][n]=4'
+      );
+    }
+  );
+
+  test('indexed and custom prefixes keep the original positions', () => {
+    const ids = [1, null, undefined, 4];
+    expect(decodeURIComponent(urlEncodeObject({ ids }, indexedPrefix))).toBe(
+      'ids[0]=1&ids[3]=4'
+    );
+    const custom = jest.fn();
+    formDataEncodeObject({ ids }, custom);
+    expect(custom).toHaveBeenCalledWith('ids', ids, []);
+  });
+});
+
 describe('test file wrapper filter', () => {
   test.each([
     [

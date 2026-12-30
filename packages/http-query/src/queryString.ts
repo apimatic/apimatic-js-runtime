@@ -56,11 +56,15 @@ export const indexedPrefix: ArrayPrefixFunction = (key, value, result) => {
   }
 };
 
+function isNestedValue(value: unknown): boolean {
+  return value !== null && typeof value === 'object';
+}
+
 /**
  * Array prefix format: item[]=1&item[]=2
  */
 export const unindexedPrefix: ArrayPrefixFunction = (key, value, result) => {
-  if (value.some((val) => typeof val === 'object')) {
+  if (value.some(isNestedValue)) {
     objectArrayEncoding(key, value, unindexedPrefix, result);
   } else {
     for (const val of value) {
@@ -75,7 +79,7 @@ export const unindexedPrefix: ArrayPrefixFunction = (key, value, result) => {
  * Array prefix format: item=1&item=2
  */
 export const plainPrefix: ArrayPrefixFunction = (key, value, result) => {
-  if (value.some((val) => typeof val === 'object')) {
+  if (value.some(isNestedValue)) {
     objectArrayEncoding(key, value, plainPrefix, result);
   } else {
     for (const val of value) {
@@ -84,40 +88,50 @@ export const plainPrefix: ArrayPrefixFunction = (key, value, result) => {
   }
 };
 
+function encodeDelimitedArray(
+  key: string,
+  value: unknown[],
+  separator: string,
+  prefixFormat: ArrayPrefixFunction,
+  result: FormKeyValuePairList
+) {
+  if (value.some(isNestedValue)) {
+    objectArrayEncoding(key, value, prefixFormat, result);
+    return;
+  }
+
+  const parts: string[] = [];
+  for (const element of value) {
+    if (element !== null && element !== undefined) {
+      parts.push(element.toString());
+    }
+  }
+
+  // Preserve key= for [] but omit arrays containing only null or undefined.
+  if (parts.length > 0 || value.length === 0) {
+    result.push({ key, value: parts.join(separator) });
+  }
+}
+
 /**
  * Array prefix format: item=1\t2
  */
 export const tabPrefix: ArrayPrefixFunction = (key, value, result) => {
-  if (value.some((val) => typeof val === 'object')) {
-    objectArrayEncoding(key, value, tabPrefix, result);
-  } else {
-    const prefixedArray = value.map((element) => element.toString()).join('\t');
-    result.push(...[{ key, value: prefixedArray }]);
-  }
+  encodeDelimitedArray(key, value, '\t', tabPrefix, result);
 };
 
 /**
  * Array prefix format: item=1,2
  */
 export const commaPrefix: ArrayPrefixFunction = (key, value, result) => {
-  if (value.some((val) => typeof val === 'object')) {
-    objectArrayEncoding(key, value, commaPrefix, result);
-  } else {
-    const prefixedArray = value.map((element) => element.toString()).join(',');
-    result.push(...[{ key, value: prefixedArray }]);
-  }
+  encodeDelimitedArray(key, value, ',', commaPrefix, result);
 };
 
 /**
  * Array prefix format: item=1|2
  */
 export const pipePrefix: ArrayPrefixFunction = (key, value, result) => {
-  if (value.some((val) => typeof val === 'object')) {
-    objectArrayEncoding(key, value, pipePrefix, result);
-  } else {
-    const prefixedArray = value.map((element) => element.toString()).join('|');
-    result.push(...[{ key, value: prefixedArray }]);
-  }
+  encodeDelimitedArray(key, value, '|', pipePrefix, result);
 };
 
 /**
